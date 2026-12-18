@@ -5,17 +5,16 @@
 
 import React, { useState, useEffect } from 'react';
 import { MotionConfig, AnimatePresence, motion } from 'framer-motion';
-import { PageRoute, ProjectItem, ServiceItem } from './types';
+import { ROUTES, PageRoute, ProjectItem, ServiceItem } from './types';
 import { ThemeProvider } from './context/ThemeContext';
 import { Navbar } from './components/layout/Navbar';
 import { Footer } from './components/layout/Footer';
 import { Hero } from './components/home/Hero';
-import { ExpertiseStrip } from './components/home/ExpertiseStrip';
+import { AchievementsPage, MilestonePreview } from './pages/AchievementsPage';
 import { WhatWeDo } from './components/home/WhatWeDo';
 import { SelectedWork } from './components/home/SelectedWork';
 import { HowWeWork } from './components/home/HowWeWork';
 import { AboutSection } from './components/home/AboutSection';
-import { LeadershipSection } from './components/home/LeadershipSection';
 import { ClosingCTA } from './components/home/ClosingCTA';
 
 import { ServicesPage } from './pages/ServicesPage';
@@ -30,34 +29,39 @@ import { PrivacyModal } from './components/modals/PrivacyModal';
 
 const EASE_OUT_EXPO: [number, number, number, number] = [0.16, 1, 0.3, 1];
 
+function parseRoute(): PageRoute {
+  const hash = window.location.hash.slice(1).toLowerCase();
+  return Object.hasOwn(ROUTES, hash) ? hash as PageRoute : 'home';
+}
+
 function AppContent() {
-  const [currentPage, setCurrentPage] = useState<PageRoute>('home');
+  const [currentPage, setCurrentPage] = useState<PageRoute>(parseRoute);
   const [selectedProject, setSelectedProject] = useState<ProjectItem | null>(null);
   const [selectedService, setSelectedService] = useState<ServiceItem | null>(null);
   const [privacyModalOpen, setPrivacyModalOpen] = useState(false);
 
-  // Sync with URL hash / popstate for browser navigation
+  const [interest, setInterest] = useState('');
+
   useEffect(() => {
-    const parseRouteFromUrl = (): PageRoute => {
-      const hash = window.location.hash.replace('#', '').toLowerCase();
-      if (['services', 'work', 'approach', 'about', 'contact'].includes(hash)) {
-        return hash as PageRoute;
-      }
-      return 'home';
+    const handleHash = () => {
+      const page = parseRoute();
+      setCurrentPage(page);
+      setSelectedProject(null);
+      setSelectedService(null);
+      setPrivacyModalOpen(false);
+      if (page !== 'contact') setInterest('');
     };
-
-    setCurrentPage(parseRouteFromUrl());
-
-    const handlePopState = () => {
-      setCurrentPage(parseRouteFromUrl());
-    };
-
-    window.addEventListener('popstate', handlePopState);
-    return () => window.removeEventListener('popstate', handlePopState);
+    window.addEventListener('hashchange', handleHash);
+    return () => window.removeEventListener('hashchange', handleHash);
   }, []);
 
+  useEffect(() => {
+    document.title = currentPage === 'home'
+      ? 'ALZA.Net IT Solutions — Practical Software Engineering & GovTech'
+      : ROUTES[currentPage] + ' — ALZA.Net IT Solutions';
+  }, [currentPage]);
+
   const handleNavigate = (page: PageRoute) => {
-    setCurrentPage(page);
     window.location.hash = page === 'home' ? '' : page;
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
@@ -89,20 +93,13 @@ function AppContent() {
             {currentPage === 'home' && (
               <>
                 <Hero onNavigate={handleNavigate} onExploreWork={handleExploreWork} />
-                <ExpertiseStrip />
-                <WhatWeDo
-                  onNavigate={handleNavigate}
-                  onSelectService={(service) => setSelectedService(service)}
-                />
-                <div id="selected-work-section">
-                  <SelectedWork
-                    onNavigate={handleNavigate}
-                    onSelectProject={(project) => setSelectedProject(project)}
-                  />
+                <div id="selected-work-section" className="scroll-mt-18">
+                  <SelectedWork onNavigate={handleNavigate} onSelectProject={setSelectedProject} />
                 </div>
+                <WhatWeDo onNavigate={handleNavigate} onSelectService={setSelectedService} />
+                <MilestonePreview onNavigate={handleNavigate} onSelectProject={setSelectedProject} />
                 <HowWeWork onNavigate={handleNavigate} />
                 <AboutSection onNavigate={handleNavigate} />
-                <LeadershipSection />
                 <ClosingCTA onNavigate={handleNavigate} />
               </>
             )}
@@ -110,15 +107,19 @@ function AppContent() {
             {currentPage === 'services' && (
               <ServicesPage
                 onNavigate={handleNavigate}
-                onSelectService={(service) => setSelectedService(service)}
+                onSelectService={setSelectedService}
               />
             )}
 
             {currentPage === 'work' && (
               <WorkPage
                 onNavigate={handleNavigate}
-                onSelectProject={(project) => setSelectedProject(project)}
+                onSelectProject={setSelectedProject}
               />
+            )}
+
+            {currentPage === 'achievements' && (
+              <AchievementsPage onNavigate={handleNavigate} onSelectProject={setSelectedProject} />
             )}
 
             {currentPage === 'approach' && <ApproachPage onNavigate={handleNavigate} />}
@@ -126,7 +127,7 @@ function AppContent() {
             {currentPage === 'about' && <AboutPage onNavigate={handleNavigate} />}
 
             {currentPage === 'contact' && (
-              <ContactPage onOpenPrivacy={() => setPrivacyModalOpen(true)} />
+              <ContactPage initialInterest={interest} onOpenPrivacy={() => setPrivacyModalOpen(true)} />
             )}
           </motion.div>
         </AnimatePresence>
@@ -148,7 +149,10 @@ function AppContent() {
       <ServiceModal
         service={selectedService}
         onClose={() => setSelectedService(null)}
-        onInquire={() => handleNavigate('contact')}
+        onInquire={() => {
+          setInterest(selectedService?.title ?? '');
+          handleNavigate('contact');
+        }}
       />
 
       <PrivacyModal

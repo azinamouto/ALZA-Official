@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { PageRoute } from '../../types';
+import { Brand } from './Brand';
+import { ROUTES, PageRoute } from '../../types';
 import { Menu, X, ArrowUpRight, Sun, Moon } from 'lucide-react';
 import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import { useTheme } from '../../context/ThemeContext';
@@ -13,6 +14,7 @@ const EASE_OUT_EXPO: [number, number, number, number] = [0.16, 1, 0.3, 1];
 
 export const Navbar: React.FC<NavbarProps> = ({ currentPage, onNavigate }) => {
   const scrollSentinelRef = useRef<HTMLDivElement>(null);
+  const menuButton = useRef<HTMLButtonElement>(null);
   const [isScrolled, setIsScrolled] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const { theme, toggleTheme } = useTheme();
@@ -31,36 +33,40 @@ export const Navbar: React.FC<NavbarProps> = ({ currentPage, onNavigate }) => {
   }, []);
 
   useEffect(() => {
+    if (!mobileMenuOpen) return;
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         setMobileMenuOpen(false);
+        menuButton.current?.focus();
       }
     };
-    if (mobileMenuOpen) {
-      window.addEventListener('keydown', handleKeyDown);
-      document.body.style.overflow = 'hidden';
-    } else {
-      document.body.style.overflow = '';
-    }
+    const background = document.querySelectorAll<HTMLElement>('main, footer');
+    background.forEach(element => { element.inert = true; });
+    document.body.style.overflow = 'hidden';
+    window.addEventListener('keydown', handleKeyDown);
     return () => {
+      background.forEach(element => { element.inert = false; });
       window.removeEventListener('keydown', handleKeyDown);
       document.body.style.overflow = '';
     };
   }, [mobileMenuOpen]);
 
-  const navLinks: { label: string; page: PageRoute }[] = [
-    { label: 'Home', page: 'home' },
-    { label: 'Services', page: 'services' },
-    { label: 'Work', page: 'work' },
-    { label: 'Approach', page: 'approach' },
-    { label: 'About', page: 'about' },
-    { label: 'Contact', page: 'contact' },
-  ];
+  const navLinks = (Object.keys(ROUTES) as PageRoute[]).map(page => ({ page, label: ROUTES[page] }));
+
+  useEffect(() => {
+    const wide = window.matchMedia('(min-width: 64rem)');
+    const close = () => setMobileMenuOpen(false);
+    wide.addEventListener('change', close);
+    window.addEventListener('hashchange', close);
+    return () => {
+      wide.removeEventListener('change', close);
+      window.removeEventListener('hashchange', close);
+    };
+  }, []);
 
   const handleNavClick = (page: PageRoute) => {
     onNavigate(page);
     setMobileMenuOpen(false);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   return (
@@ -80,13 +86,12 @@ export const Navbar: React.FC<NavbarProps> = ({ currentPage, onNavigate }) => {
           className="text-left font-bold text-xl tracking-tight text-[#0E0E10] dark:text-[#F5F5F7] hover:opacity-75 transition-opacity whitespace-nowrap shrink-0 flex items-center gap-0.5 focus-visible:ring-2 focus-visible:ring-[#0E0E10] dark:focus-visible:ring-white rounded-md py-1 cursor-pointer"
           aria-label="ALZA.Net IT Solutions Homepage"
         >
-          <span className="tracking-[-0.03em] font-bold">ALZA</span>
-          <span className="text-[#585860] dark:text-[#9898A2] font-medium text-sm">.Net</span>
+          <Brand />
         </button>
 
         {/* Zone 2: Clean single-line nav links with animated underline */}
         <nav
-          className="hidden md:flex items-center gap-7 text-[13.5px] font-medium text-[#585860] dark:text-[#9898A2]"
+          className="hidden lg:flex items-center gap-7 text-[13.5px] font-medium text-[#585860] dark:text-[#9898A2]"
           aria-label="Main Navigation"
         >
           {navLinks.map((link) => {
@@ -94,6 +99,7 @@ export const Navbar: React.FC<NavbarProps> = ({ currentPage, onNavigate }) => {
             return (
               <button
                 key={link.page}
+                aria-current={isActive ? 'page' : undefined}
                 onClick={() => handleNavClick(link.page)}
                 className={`relative py-1.5 transition-colors duration-200 whitespace-nowrap shrink-0 cursor-pointer ${
                   isActive
@@ -116,7 +122,7 @@ export const Navbar: React.FC<NavbarProps> = ({ currentPage, onNavigate }) => {
         </nav>
 
         {/* Zone 3: Polished Monochrome Theme Toggle & 1 Primary Action */}
-        <div className="hidden md:flex items-center gap-3 shrink-0">
+        <div className="hidden lg:flex items-center gap-3 shrink-0">
           <button
             onClick={toggleTheme}
             className="btn-frosted relative w-9 h-9 flex items-center justify-center rounded-xl text-[#0E0E10] dark:text-[#F5F5F7] cursor-pointer focus-visible:ring-2 focus-visible:ring-[#0E0E10] dark:focus-visible:ring-white overflow-hidden"
@@ -150,18 +156,20 @@ export const Navbar: React.FC<NavbarProps> = ({ currentPage, onNavigate }) => {
         </div>
 
         {/* Mobile Actions: Theme Toggle + Hamburger */}
-        <div className="flex md:hidden items-center gap-2">
+        <div className="flex lg:hidden items-center gap-2">
           <button
             onClick={toggleTheme}
-            className="btn-frosted w-10 h-10 flex items-center justify-center rounded-xl text-[#0E0E10] dark:text-[#F5F5F7] cursor-pointer"
+            className="btn-frosted w-11 h-11 flex items-center justify-center rounded-xl text-[#0E0E10] dark:text-[#F5F5F7] cursor-pointer"
             aria-label={isDark ? 'Switch to Light Theme' : 'Switch to Dark Theme'}
           >
             {isDark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
           </button>
 
           <button
+            ref={menuButton}
+            aria-controls={mobileMenuOpen ? 'mobile-menu' : undefined}
             onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-            className="btn-frosted w-10 h-10 flex items-center justify-center rounded-xl text-[#0E0E10] dark:text-[#F5F5F7] focus-visible:ring-2 focus-visible:ring-[#0E0E10] dark:focus-visible:ring-white cursor-pointer"
+            className="btn-frosted w-11 h-11 flex items-center justify-center rounded-xl text-[#0E0E10] dark:text-[#F5F5F7] focus-visible:ring-2 focus-visible:ring-[#0E0E10] dark:focus-visible:ring-white cursor-pointer"
             aria-label={mobileMenuOpen ? 'Close Menu' : 'Open Navigation Menu'}
             aria-expanded={mobileMenuOpen}
           >
@@ -170,6 +178,7 @@ export const Navbar: React.FC<NavbarProps> = ({ currentPage, onNavigate }) => {
         </div>
       </div>
 
+    </header>
       {/* Mobile Drawer Menu */}
       <AnimatePresence>
         {mobileMenuOpen && (
@@ -178,7 +187,7 @@ export const Navbar: React.FC<NavbarProps> = ({ currentPage, onNavigate }) => {
             animate={{ opacity: 1 }}
             exit={prefersReduced ? undefined : { opacity: 0 }}
             transition={{ duration: 0.25 }}
-            className="fixed inset-0 top-18 z-40 bg-black/50 dark:bg-black/75 backdrop-blur-md md:hidden"
+            className="fixed inset-0 top-18 z-40 bg-black/50 dark:bg-black/75 backdrop-blur-md lg:hidden"
             onClick={() => setMobileMenuOpen(false)}
           >
             <motion.div
@@ -186,10 +195,10 @@ export const Navbar: React.FC<NavbarProps> = ({ currentPage, onNavigate }) => {
               animate={{ y: 0, opacity: 1 }}
               exit={prefersReduced ? undefined : { y: -12, opacity: 0 }}
               transition={{ duration: 0.3, ease: EASE_OUT_EXPO }}
-              className="bg-[#FFFFFF]/95 dark:bg-[#0D0D0F]/95 backdrop-blur-2xl border-b border-[var(--border)] p-6 shadow-2xl max-h-[calc(100vh-4.5rem)] overflow-y-auto"
+              className="bg-[#FFFFFF]/95 dark:bg-[#0D0D0F]/95 backdrop-blur-2xl border-b border-[var(--border)] p-6 shadow-2xl max-h-[calc(100dvh-4.5rem)] overflow-y-auto"
               onClick={(e) => e.stopPropagation()}
-              role="dialog"
-              aria-modal="true"
+              id="mobile-menu"
+              role="navigation"
               aria-label="Mobile Navigation"
             >
               <div className="flex flex-col gap-1.5">
@@ -198,6 +207,7 @@ export const Navbar: React.FC<NavbarProps> = ({ currentPage, onNavigate }) => {
                   return (
                     <button
                       key={link.page}
+                      aria-current={isActive ? 'page' : undefined}
                       onClick={() => handleNavClick(link.page)}
                       className={`text-left text-sm py-3 px-4 rounded-xl transition-colors font-medium flex items-center justify-between ${
                         isActive
@@ -213,17 +223,6 @@ export const Navbar: React.FC<NavbarProps> = ({ currentPage, onNavigate }) => {
               </div>
 
               <div className="pt-6 mt-4 border-t border-[var(--border)] space-y-3">
-                <div className="flex items-center justify-between px-4 py-2.5 bg-[#F5F5F7] dark:bg-[#141417] rounded-xl border border-[var(--border)]">
-                  <span className="text-xs text-[#585860] dark:text-[#9898A2] font-medium">Appearance</span>
-                  <button
-                    onClick={toggleTheme}
-                    className="flex items-center gap-1.5 text-xs font-semibold text-[#0E0E10] dark:text-[#F5F5F7] py-1.5 px-3 rounded-lg bg-white dark:bg-[#0D0D0F] border border-[var(--border)] cursor-pointer"
-                  >
-                    {isDark ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
-                    <span>{isDark ? 'Dark Mode' : 'Light Mode'}</span>
-                  </button>
-                </div>
-
                 <button
                   onClick={() => handleNavClick('contact')}
                   className="btn-primary-depth w-full flex items-center justify-center gap-2 py-3.5 px-4 text-xs font-semibold text-white dark:text-[#050506] bg-[#0E0E10] dark:bg-[#F5F5F7] rounded-xl cursor-pointer"
@@ -231,15 +230,11 @@ export const Navbar: React.FC<NavbarProps> = ({ currentPage, onNavigate }) => {
                   <span>Start a Project</span>
                   <ArrowUpRight className="w-3.5 h-3.5" />
                 </button>
-                <div className="mt-4 text-center text-xs text-[#868690] dark:text-[#64646E] font-mono">
-                  Bohol, Philippines · WE FIND. WE SOLVE. WE LIFT.
-                </div>
               </div>
             </motion.div>
           </motion.div>
         )}
       </AnimatePresence>
-    </header>
     </>
   );
 };

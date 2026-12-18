@@ -1,59 +1,57 @@
-import React from 'react';
-import { Landmark, Terminal, Network, PieChart } from 'lucide-react';
-import { StaggerGroup, StaggerItem, DepthCard } from '../common/MotionPrimitives';
+import { useEffect, useRef, useState } from 'react';
+import { ArrowUpRight, ChartColumn, Code2, Globe, Network, Smartphone } from 'lucide-react';
+import { ServiceProps } from '../../types';
+import { SERVICES_DATA } from '../../data/companyData';
+import { StaggerGroup, StaggerItem } from '../common/MotionPrimitives';
 
-export const ExpertiseStrip: React.FC = () => {
-  const capabilities = [
-    {
-      title: 'Government Technology',
-      subtitle: 'GovTech & Information Systems',
-      icon: Landmark,
-    },
-    {
-      title: 'Custom Software',
-      subtitle: 'Bespoke Enterprise Web Apps',
-      icon: Terminal,
-    },
-    {
-      title: 'Systems Architecture',
-      subtitle: 'APIs, Relational Models & RBAC',
-      icon: Network,
-    },
-    {
-      title: 'Data & Analytics',
-      subtitle: 'Statutory Reports & Visual Metrics',
-      icon: PieChart,
-    },
-  ];
+const icons = [Code2, Globe, Smartphone, ChartColumn, Network];
+
+export function ExpertiseStrip({ onSelectService, supporting = false }: Pick<ServiceProps, 'onSelectService'> & { supporting?: boolean }) {
+  const [active, setActive] = useState(supporting ? 1 : 0);
+  const [hovered, setHovered] = useState<number | null>(null);
+  const list = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const observer = new IntersectionObserver(entries => {
+      for (const entry of entries) {
+        if (entry.isIntersecting) setActive(Number(entry.target.getAttribute('data-service-index')));
+      }
+    }, { rootMargin: '-34% 0px -42% 0px', threshold: 0.15 });
+    list.current?.querySelectorAll('[data-service-index]').forEach(row => observer.observe(row));
+    return () => observer.disconnect();
+  }, []);
 
   return (
-    <section className="bg-[#FFFFFF] dark:bg-[#08080A] border-b border-[var(--border)] py-10 transition-colors duration-300">
-      <div className="max-w-[1280px] mx-auto px-6">
-        <StaggerGroup className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          {capabilities.map((item, index) => {
-            const Icon = item.icon;
-            return (
-              <StaggerItem key={index}>
-                <DepthCard tiltStrength={3} className="p-5 h-full">
-                  <div className="flex items-center gap-4 group">
-                    <div className="p-2.5 bg-[#EFEFF2] dark:bg-[#161619] text-[#0E0E10] dark:text-[#F5F5F7] rounded-xl shrink-0 border border-[var(--border)] group-hover:bg-[#0E0E10] group-hover:text-white dark:group-hover:bg-[#F5F5F7] dark:group-hover:text-[#050506] transition-colors duration-300">
-                      <Icon className="w-4 h-4" aria-hidden="true" />
-                    </div>
-                    <div>
-                      <h2 className="text-[11px] font-semibold text-[#0E0E10] dark:text-[#F5F5F7] uppercase tracking-[0.08em] font-mono">
-                        {item.title}
-                      </h2>
-                      <p className="text-xs text-[#585860] dark:text-[#9898A2] mt-1 leading-snug">
-                        {item.subtitle}
-                      </p>
-                    </div>
-                  </div>
-                </DepthCard>
-              </StaggerItem>
-            );
-          })}
-        </StaggerGroup>
-      </div>
-    </section>
+    <div ref={list} className="border-b border-(--border)">
+      <StaggerGroup>
+        {SERVICES_DATA.map((service, index) => {
+          if (supporting && !index) return null;
+          const Icon = icons[index];
+          const highlighted = (hovered ?? active) === index;
+          return (
+            <StaggerItem key={service.title}>
+              <button
+                data-service-index={index}
+                onMouseEnter={() => setHovered(index)}
+                onMouseLeave={() => setHovered(null)}
+                onFocus={() => setHovered(index)}
+                onBlur={() => setHovered(null)}
+                onClick={() => onSelectService(service)}
+                className="group text-left w-full grid grid-cols-[auto_1fr_auto] gap-3 sm:gap-5 items-start border-t border-(--border) py-6"
+              >
+                <span className={`grid place-items-center size-9 sm:size-11 rounded-xl transition-all duration-300 ${highlighted ? 'bg-(--accent) text-(--canvas) shadow-lg' : 'bg-(--accent-subtle)'}`}>
+                  <Icon size={20} className="group-hover:scale-110 transition-transform duration-300" />
+                </span>
+                <span className={`max-sm:contents ${supporting ? 'lg:grid lg:grid-cols-[.9fr_1fr] lg:gap-10 lg:items-center' : ''}`}>
+                  <span className="type-h3 block text-balance max-sm:self-center">{service.title}</span>
+                  <span className={`copy block max-sm:col-span-full max-sm:row-start-2 sm:mt-2 text-[15px] max-w-xl ${supporting ? 'lg:mt-0' : ''}`}>{service.summary}</span>
+                </span>
+                <ArrowUpRight className="mt-1 max-sm:col-start-3 max-sm:row-start-1 transition-transform duration-300 group-hover:translate-x-1 group-hover:-translate-y-1" size={22} />
+              </button>
+            </StaggerItem>
+          );
+        })}
+      </StaggerGroup>
+    </div>
   );
-};
+}

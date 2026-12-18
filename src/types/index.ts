@@ -1,56 +1,42 @@
-export type PageRoute = 'home' | 'services' | 'work' | 'approach' | 'about' | 'contact';
+export const ROUTES = {
+  home: 'Home',
+  services: 'Services',
+  work: 'Work',
+  achievements: 'Achievements',
+  approach: 'Approach',
+  about: 'About',
+  contact: 'Contact',
+} as const;
+
+export type PageRoute = keyof typeof ROUTES;
+export interface NavigationProps {
+  onNavigate: (page: PageRoute) => void;
+}
 
 export interface ServiceItem {
-  id: string;
-  number: string;
   title: string;
-  subtitle: string;
+  summary: string;
   description: string;
-  detailedPoints: string[];
-  operationalProblemsSolved: string[];
-  deliverables: string[];
-  iconName: 'Code' | 'Building2' | 'Network' | 'BarChart3';
+  scope: string[];
+  handover: string;
 }
 
 export interface ProjectItem {
-  id: string;
   name: string;
-  category: string;
+  category: 'Government' | 'Transport' | 'Internal tools';
+  status: 'Launched' | 'Upcoming launch' | 'DICT showcase' | 'Internal use';
   summary: string;
-  verifiedStatus: 'Active Development' | 'Internal Tool' | 'Government Initiative Pilot';
-  statusDescription: string;
-  context: string;
-  problemSolved: string;
-  technicalFoundation: string[];
-  keyCapabilities: string[];
-  architecturalHighlights: string;
-  confidentialityNote?: string;
+  detail: string;
+  capabilities: string[];
+  image?: string;
+  alt?: string;
+  technology?: string;
 }
 
-export interface LeadershipMember {
-  name: string;
-  role: string;
-  focus: string;
-  summary: string;
-  imageUrl: string;
+export interface ProjectProps extends NavigationProps {
+  onSelectProject: (project: ProjectItem) => void;
 }
 
-export interface ProcessStage {
-  number: string;
-  name: string;
-  tagline: string;
-  description: string;
-  deliverables: string[];
-  disciplines: string[];
-}
-
-export interface InquiryFormData {
-  fullName: string;
-  organization: string;
-  email: string;
-  serviceInterest: string;
-  projectDescription: string;
-  timeline: string;
-  estimatedBudget: string;
-  agreeToPrivacy: boolean;
+export interface ServiceProps extends NavigationProps {
+  onSelectService: (service: ServiceItem) => void;
 }
