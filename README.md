@@ -34,4 +34,6 @@ Vite imports the original files from `assets/`. Keep the filename capitalization
 
 ## Inquiries
 
-The site prepares the inquiry locally for review. Visitors can open a prefilled email to contactalza.net@gmail.com or copy the text into a mail service. Sending and delivery are handled by the visitor’s email provider. There is no form submission server or delivery confirmation.
+The contact page posts inquiries to [FormSubmit](https://formsubmit.co/documentation) using the address in `COMPANY_INFO.primaryEmail`. “Inquiry submitted” means FormSubmit accepted the request. Only a mailbox check can confirm delivery. An unconfirmed submission keeps the draft available to copy or send through an email app.
+
+To verify delivery after setup or a change of recipient, submit a clearly labeled inquiry from the deployed site's `#contact` page. In contactalza.net@gmail.com, search for `in:anywhere formsubmit` to include Spam. If FormSubmit requests activation, verify that the email names the expected site and click **Activate Form**. Then submit a fresh test and check for the subject `Inquiry — General inquiry` if you chose that category. See [FormSubmit's troubleshooting guide](https://formsubmit.co/help).

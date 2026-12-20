@@ -10,7 +10,7 @@ interface ContactPageProps {
 
 type Draft = { subject: string; body: string };
 type Errors = Partial<Record<'name' | 'email' | 'category' | 'message' | 'privacy', string>>;
-type SubmitStatus = 'idle' | 'sending' | 'sent' | 'error';
+type SubmitStatus = 'idle' | 'sending' | 'accepted' | 'error';
 
 const recipient = COMPANY_INFO.primaryEmail;
 const formEndpoint = `https://formsubmit.co/ajax/${recipient}`;
@@ -28,6 +28,7 @@ export function ContactPage({ initialInterest, onOpenPrivacy }: ContactPageProps
 
   async function submitInquiry(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (status === 'sending') return;
     const formEl = event.currentTarget;
     const fields = new FormData(formEl);
     const value = (key: string) => String(fields.get(key) ?? '').trim();
@@ -70,15 +71,17 @@ export function ContactPage({ initialInterest, onOpenPrivacy }: ContactPageProps
     setErrorMessage('');
     setDraft(nextDraft);
 
-    if (honeypot) {
-      setStatus('sent');
-      return;
-    }
-
     setStatus('sending');
     try {
+      if (honeypot) {
+        setErrorMessage('The form could not verify this submission. Please send your draft by email instead.');
+        setStatus('error');
+        return;
+      }
+
       const response = await fetch(formEndpoint, {
         method: 'POST',
+        signal: AbortSignal.timeout(20000),
         headers: {
           'Content-Type': 'application/json',
           Accept: 'application/json',
@@ -91,6 +94,7 @@ export function ContactPage({ initialInterest, onOpenPrivacy }: ContactPageProps
           timeline: timeline || 'Not specified',
           budget: budget || 'Not specified',
           message,
+          _url: window.location.origin + window.location.pathname,
           _subject: nextDraft.subject,
           _replyto: email,
           _template: 'table',
@@ -98,26 +102,26 @@ export function ContactPage({ initialInterest, onOpenPrivacy }: ContactPageProps
         }),
       });
 
-      const data = await response.json().catch(() => null);
-      const ok = response.ok && (!data || data.success === true || data.success === 'true');
-      if (!ok) {
-        const msg = typeof data?.message === 'string' && data.message
-          ? data.message
-          : 'We could not send your message right now. Please try again or use your email app below.';
-        setErrorMessage(msg);
+      const data = await response.json();
+      const providerMessage = typeof data?.message === 'string' ? data.message : '';
+      if (/activat(?:e|ion)/i.test(providerMessage)) {
+        setErrorMessage('This form is awaiting activation by ALZA. Please send your draft directly using your email app below.');
         setStatus('error');
+      } else if (response.ok && (data?.success === true || data?.success === 'true')) {
+        setStatus('accepted');
       } else {
-        setStatus('sent');
+        setErrorMessage('The email service did not accept your inquiry. Please try again or send the draft by email below.');
+        setStatus('error');
       }
     } catch {
-      setErrorMessage('Network error while sending your message. You can try again or send the draft from your email app below.');
+      setErrorMessage('We couldn’t confirm whether the email service received your inquiry. You can send your draft by email below.');
       setStatus('error');
+    } finally {
+      requestAnimationFrame(() => {
+        preview.current?.focus({ preventScroll: true });
+        preview.current?.scrollIntoView({ block: 'start' });
+      });
     }
-
-    requestAnimationFrame(() => {
-      preview.current?.focus({ preventScroll: true });
-      preview.current?.scrollIntoView({ block: 'start' });
-    });
   }
 
   async function copyDraft() {
@@ -235,10 +239,10 @@ export function ContactPage({ initialInterest, onOpenPrivacy }: ContactPageProps
               </button>
             </div>
           </form>
-          {draft && status === 'sent' && (
+          {draft && status === 'accepted' && (
             <section className="[overflow-wrap:anywhere]">
-              <h2 ref={preview} tabIndex={-1} className="type-h3 flex items-center gap-3 scroll-mt-28"><Check size={22} />Message sent</h2>
-              <p className="copy mt-3">Your inquiry has been sent to {recipient}. Our team will get back to you using the email address you provided.</p>
+              <h2 ref={preview} tabIndex={-1} className="type-h3 flex items-center gap-3 scroll-mt-28"><Check size={22} />Inquiry submitted</h2>
+              <p className="copy mt-3">FormSubmit accepted your inquiry for delivery to {recipient}. Our team will reply using the email address you provided.</p>
               <div className="border-y border-(--border) my-6 py-5 text-[15px]">
                 <p className="copy mb-2">To {recipient}</p>
                 <h3 className="font-semibold">{draft.subject}</h3>
@@ -256,7 +260,7 @@ export function ContactPage({ initialInterest, onOpenPrivacy }: ContactPageProps
           )}
           {draft && status === 'error' && (
             <section className="[overflow-wrap:anywhere]">
-              <h2 ref={preview} tabIndex={-1} className="type-h3 flex items-center gap-3 scroll-mt-28 text-red-700 dark:text-red-300"><AlertCircle size={22} />Could not send message</h2>
+              <h2 ref={preview} tabIndex={-1} className="type-h3 flex items-center gap-3 scroll-mt-28 text-red-700 dark:text-red-300"><AlertCircle size={22} />Submission unconfirmed</h2>
               <p className="copy mt-3" role="alert">{errorMessage}</p>
               <div className="border-y border-(--border) my-6 py-5 text-[15px]">
                 <p className="copy mb-2">To {recipient}</p>
