@@ -1,5 +1,5 @@
 import { useRef, useState, type FormEvent } from 'react';
-import { ArrowRight, ArrowUpRight, Check, Copy, LoaderCircle, Mail, MapPin, Plus } from 'lucide-react';
+import { AlertCircle, ArrowRight, ArrowUpRight, Check, Copy, LoaderCircle, Mail, MapPin, Plus } from 'lucide-react';
 import { COMPANY_INFO, SERVICES_DATA } from '../data/companyData';
 import { Reveal } from '../components/common/MotionPrimitives';
 
@@ -10,29 +10,42 @@ interface ContactPageProps {
 
 type Draft = { subject: string; body: string };
 type Errors = Partial<Record<'name' | 'email' | 'category' | 'message' | 'privacy', string>>;
+type SubmitStatus = 'idle' | 'sending' | 'sent' | 'error';
 
 const recipient = COMPANY_INFO.primaryEmail;
+const formEndpoint = `https://formsubmit.co/ajax/${recipient}`;
 const timelines = ['Within 1 month', '1–3 months', '3–6 months', 'Next fiscal budget cycle', 'Exploratory'];
 const budgets = ['Under discussion', 'Under ₱150,000', '₱150,000–₱500,000', 'Over ₱500,000'];
 
 export function ContactPage({ initialInterest, onOpenPrivacy }: ContactPageProps) {
   const [errors, setErrors] = useState<Errors>({});
   const [draft, setDraft] = useState<Draft | null>(null);
+  const [status, setStatus] = useState<SubmitStatus>('idle');
+  const [errorMessage, setErrorMessage] = useState<string>('');
   const [copyState, setCopyState] = useState<'idle' | 'copying' | 'copied' | 'failed'>('idle');
   const preview = useRef<HTMLHeadingElement>(null);
   const form = useRef<HTMLFormElement>(null);
 
-  function prepare(event: FormEvent<HTMLFormElement>) {
+  async function submitInquiry(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const fields = new FormData(event.currentTarget);
+    const formEl = event.currentTarget;
+    const fields = new FormData(formEl);
     const value = (key: string) => String(fields.get(key) ?? '').trim();
     const email = value('email');
+    const name = value('name');
+    const organization = value('organization');
+    const category = value('category');
+    const message = value('message');
+    const timeline = value('timeline');
+    const budget = value('budget');
+    const honeypot = value('_honey');
+
     const issues: Errors = {};
-    if (!value('name')) issues.name = 'Enter your name.';
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || !event.currentTarget.querySelector<HTMLInputElement>('#email')?.validity.valid)
+    if (!name) issues.name = 'Enter your name.';
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || !formEl.querySelector<HTMLInputElement>('#email')?.validity.valid)
       issues.email = 'Enter an email address such as name@example.com.';
-    if (!value('category')) issues.category = 'Choose a service or select General inquiry.';
-    if (!value('message')) issues.message = 'Tell us what you would like to discuss.';
+    if (!category) issues.category = 'Choose a service or select General inquiry.';
+    if (!message) issues.message = 'Tell us what you would like to discuss.';
     if (!fields.has('privacy')) issues.privacy = 'Please acknowledge the privacy policy.';
     setErrors(issues);
     const first = Object.keys(issues)[0];
@@ -42,17 +55,65 @@ export function ContactPage({ initialInterest, onOpenPrivacy }: ContactPageProps
     }
 
     const details = [
-      'Name: ' + value('name'),
+      'Name: ' + name,
       'Email: ' + email,
-      value('organization') && 'Organization: ' + value('organization'),
-      value('timeline') && 'Timeline: ' + value('timeline'),
-      value('budget') && 'Budget: ' + value('budget'),
+      organization && 'Organization: ' + organization,
+      timeline && 'Timeline: ' + timeline,
+      budget && 'Budget: ' + budget,
     ].filter(Boolean);
+    const nextDraft: Draft = {
+      subject: 'Inquiry — ' + category,
+      body: [...details, '', message].join('\r\n'),
+    };
+
     setCopyState('idle');
-    setDraft({
-      subject: 'Inquiry — ' + value('category'),
-      body: [...details, '', value('message')].join('\r\n'),
-    });
+    setErrorMessage('');
+    setDraft(nextDraft);
+
+    if (honeypot) {
+      setStatus('sent');
+      return;
+    }
+
+    setStatus('sending');
+    try {
+      const response = await fetch(formEndpoint, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+        },
+        body: JSON.stringify({
+          name,
+          email,
+          organization: organization || 'Not provided',
+          category,
+          timeline: timeline || 'Not specified',
+          budget: budget || 'Not specified',
+          message,
+          _subject: nextDraft.subject,
+          _replyto: email,
+          _template: 'table',
+          _captcha: 'false',
+        }),
+      });
+
+      const data = await response.json().catch(() => null);
+      const ok = response.ok && (!data || data.success === true || data.success === 'true');
+      if (!ok) {
+        const msg = typeof data?.message === 'string' && data.message
+          ? data.message
+          : 'We could not send your message right now. Please try again or use your email app below.';
+        setErrorMessage(msg);
+        setStatus('error');
+      } else {
+        setStatus('sent');
+      }
+    } catch {
+      setErrorMessage('Network error while sending your message. You can try again or send the draft from your email app below.');
+      setStatus('error');
+    }
+
     requestAnimationFrame(() => {
       preview.current?.focus({ preventScroll: true });
       preview.current?.scrollIntoView({ block: 'start' });
@@ -81,6 +142,8 @@ export function ContactPage({ initialInterest, onOpenPrivacy }: ContactPageProps
   function editInquiry(reset = false) {
     if (reset) form.current?.reset();
     setDraft(null);
+    setStatus('idle');
+    setErrorMessage('');
     requestAnimationFrame(() => document.getElementById('name')?.focus());
   }
 
@@ -100,13 +163,14 @@ export function ContactPage({ initialInterest, onOpenPrivacy }: ContactPageProps
           <p className="copy flex items-center gap-3 py-2"><MapPin size={20} />{COMPANY_INFO.location}</p>
         </Reveal>
         <Reveal delay={.06} className="min-w-0">
-          <form className="inquiry" ref={form} hidden={!!draft} noValidate onSubmit={prepare}
+          <form className="inquiry" ref={form} hidden={!!draft && status !== 'sending'} noValidate onSubmit={submitInquiry}
             onChange={event => {
               const name = event.target.getAttribute('name') as keyof Errors;
               if (errors[name]) setErrors(old => ({ ...old, [name]: undefined }));
             }}>
             <h2 className="type-h3">Project inquiry</h2>
-            <p className="copy text-sm mt-2 mb-6">Review your draft here, then send it from your email app.</p>
+            <p className="copy text-sm mt-2 mb-6">Send your message directly to {recipient}.</p>
+            <input type="text" name="_honey" tabIndex={-1} autoComplete="off" className="hidden" aria-hidden="true" />
             <div className="grid gap-5">
               <div className="grid sm:grid-cols-2 gap-5">
                 <div>
@@ -162,13 +226,38 @@ export function ContactPage({ initialInterest, onOpenPrivacy }: ContactPageProps
                 </div>
                 {error('privacy')}
               </div>
-              <button type="submit" className="btn-primary-depth action sm:justify-self-start">Review email draft <ArrowRight size={18} /></button>
+              <button type="submit" disabled={status === 'sending'} className="btn-primary-depth action sm:justify-self-start">
+                {status === 'sending' ? (
+                  <>Sending… <LoaderCircle className="animate-spin" size={18} /></>
+                ) : (
+                  <>Send inquiry <ArrowRight size={18} /></>
+                )}
+              </button>
             </div>
           </form>
-          {draft && (
+          {draft && status === 'sent' && (
             <section className="[overflow-wrap:anywhere]">
-              <h2 ref={preview} tabIndex={-1} className="type-h3 flex items-center gap-3 scroll-mt-28"><Check size={22} />Your draft is ready</h2>
-              <p className="copy mt-3">Nothing has been sent yet. Open your email app to review and send, or copy the draft into your preferred mail service.</p>
+              <h2 ref={preview} tabIndex={-1} className="type-h3 flex items-center gap-3 scroll-mt-28"><Check size={22} />Message sent</h2>
+              <p className="copy mt-3">Your inquiry has been sent to {recipient}. Our team will get back to you using the email address you provided.</p>
+              <div className="border-y border-(--border) my-6 py-5 text-[15px]">
+                <p className="copy mb-2">To {recipient}</p>
+                <h3 className="font-semibold">{draft.subject}</h3>
+                <p className="mt-5 whitespace-pre-wrap select-text">{draft.body}</p>
+              </div>
+              <div className="flex flex-wrap items-center gap-5">
+                <button className="action btn-primary-depth" onClick={() => editInquiry(true)}>Send another inquiry</button>
+                <button disabled={copyState === 'copying'} onClick={copyDraft} className="text-link">
+                  {copyState === 'copying' ? <LoaderCircle className="animate-spin" size={16} /> : <Copy size={16} />}
+                  <span aria-live="polite">{copyState === 'copied' ? 'Copy saved' : copyState === 'copying' ? 'Copying…' : 'Copy message'}</span>
+                </button>
+              </div>
+              {copyState === 'failed' && <p className="copy text-sm mt-3" role="alert">Clipboard access is unavailable. Select and copy the text above.</p>}
+            </section>
+          )}
+          {draft && status === 'error' && (
+            <section className="[overflow-wrap:anywhere]">
+              <h2 ref={preview} tabIndex={-1} className="type-h3 flex items-center gap-3 scroll-mt-28 text-red-700 dark:text-red-300"><AlertCircle size={22} />Could not send message</h2>
+              <p className="copy mt-3" role="alert">{errorMessage}</p>
               <div className="border-y border-(--border) my-6 py-5 text-[15px]">
                 <p className="copy mb-2">To {recipient}</p>
                 <h3 className="font-semibold">{draft.subject}</h3>
@@ -183,7 +272,7 @@ export function ContactPage({ initialInterest, onOpenPrivacy }: ContactPageProps
               </div>
               {copyState === 'failed' && <p className="copy text-sm mt-3" role="alert">Clipboard access is unavailable. Select and copy the text above.</p>}
               <div className="flex gap-6 mt-5">
-                <button className="text-link" onClick={() => editInquiry()}>Edit inquiry</button>
+                <button className="text-link" onClick={() => editInquiry()}>Edit &amp; retry</button>
                 <button className="text-link" onClick={() => editInquiry(true)}>New inquiry</button>
               </div>
             </section>

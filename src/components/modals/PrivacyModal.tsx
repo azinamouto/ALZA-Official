@@ -9,7 +9,7 @@ export function PrivacyModal({ isOpen, onClose }: { isOpen: boolean; onClose: ()
         <DetailDialog title="Privacy and confidentiality" onClose={onClose}>
           <section>
             <h3 className="font-semibold mb-1">Project inquiries</h3>
-            <p className="copy text-[15px]">The form prepares a draft in your browser. You choose whether to send it through your email provider. ALZA receives your details only when you send the email. We use them to evaluate your request and arrange a consultation. We do not sell, rent or share inquiry data with advertisers.</p>
+            <p className="copy text-[15px]">When you submit the inquiry form, your details are forwarded to {COMPANY_INFO.primaryEmail} via FormSubmit, a third-party email delivery service. We use your information to evaluate your request and arrange a consultation. We do not sell, rent or share inquiry data with advertisers.</p>
           </section>
           <section>
             <h3 className="font-semibold mb-1">Confidential information</h3>
