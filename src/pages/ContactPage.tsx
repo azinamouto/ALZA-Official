@@ -25,6 +25,7 @@ export function ContactPage({ initialInterest, onOpenPrivacy }: ContactPageProps
   const [copyState, setCopyState] = useState<'idle' | 'copying' | 'copied' | 'failed'>('idle');
   const preview = useRef<HTMLHeadingElement>(null);
   const form = useRef<HTMLFormElement>(null);
+  const honeypot = useRef<HTMLInputElement>(null);
 
   async function submitInquiry(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -39,7 +40,6 @@ export function ContactPage({ initialInterest, onOpenPrivacy }: ContactPageProps
     const message = value('message');
     const timeline = value('timeline');
     const budget = value('budget');
-    const honeypot = value('_honey');
 
     const issues: Errors = {};
     if (!name) issues.name = 'Enter your name.';
@@ -73,8 +73,9 @@ export function ContactPage({ initialInterest, onOpenPrivacy }: ContactPageProps
 
     setStatus('sending');
     try {
-      if (honeypot) {
-        setErrorMessage('The form could not verify this submission. Please send your draft by email instead.');
+      if (honeypot.current?.value.trim()) {
+        honeypot.current.value = '';
+        setErrorMessage('The form could not verify this submission. Choose “Edit & retry” to try again or send your draft by email.');
         setStatus('error');
         return;
       }
@@ -174,7 +175,10 @@ export function ContactPage({ initialInterest, onOpenPrivacy }: ContactPageProps
             }}>
             <h2 className="type-h3">Project inquiry</h2>
             <p className="copy text-sm mt-2 mb-6">Send your message directly to {recipient}.</p>
-            <input type="text" name="_honey" tabIndex={-1} autoComplete="off" className="hidden" aria-hidden="true" />
+            {/* Hide the wrapper so the form's input styles cannot expose the spam trap. */}
+            <div hidden inert>
+              <input ref={honeypot} type="text" name="_honey" tabIndex={-1} autoComplete="off" />
+            </div>
             <div className="grid gap-5">
               <div className="grid sm:grid-cols-2 gap-5">
                 <div>
