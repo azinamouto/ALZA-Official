@@ -14,6 +14,7 @@ type SubmitStatus = 'idle' | 'sending' | 'accepted' | 'error';
 
 const recipient = COMPANY_INFO.primaryEmail;
 const formEndpoint = `https://formsubmit.co/ajax/${recipient}`;
+const deliveryTimeoutMs = 120_000;
 const timelines = ['Within 1 month', '1–3 months', '3–6 months', 'Next fiscal budget cycle', 'Exploratory'];
 const budgets = ['Under discussion', 'Under ₱150,000', '₱150,000–₱500,000', 'Over ₱500,000'];
 
@@ -80,14 +81,12 @@ export function ContactPage({ initialInterest, onOpenPrivacy }: ContactPageProps
         return;
       }
 
+      // A form-encoded request avoids a separate cross-origin preflight.
       const response = await fetch(formEndpoint, {
         method: 'POST',
-        signal: AbortSignal.timeout(20000),
-        headers: {
-          'Content-Type': 'application/json',
-          Accept: 'application/json',
-        },
-        body: JSON.stringify({
+        signal: AbortSignal.timeout(deliveryTimeoutMs),
+        headers: { Accept: 'application/json' },
+        body: new URLSearchParams({
           name,
           email,
           organization: organization || 'Not provided',
@@ -103,6 +102,11 @@ export function ContactPage({ initialInterest, onOpenPrivacy }: ContactPageProps
         }),
       });
 
+      if (response.status >= 500) {
+        setErrorMessage('FormSubmit returned a server error. Your inquiry may still arrive. If it’s urgent, you can email ALZA directly below.');
+        setStatus('error');
+        return;
+      }
       const data = await response.json();
       const providerMessage = typeof data?.message === 'string' ? data.message : '';
       if (/activat(?:e|ion)/i.test(providerMessage)) {
@@ -114,8 +118,10 @@ export function ContactPage({ initialInterest, onOpenPrivacy }: ContactPageProps
         setErrorMessage('The email service did not accept your inquiry. Please try again or send the draft by email below.');
         setStatus('error');
       }
-    } catch {
-      setErrorMessage('We couldn’t confirm whether the email service received your inquiry. You can send your draft by email below.');
+    } catch (error) {
+      setErrorMessage(error instanceof DOMException && error.name === 'TimeoutError'
+        ? 'FormSubmit did not respond within two minutes. Delivery is uncertain. You can send your draft directly by email.'
+        : 'We couldn’t confirm whether the email service received your inquiry. You can send your draft by email below.');
       setStatus('error');
     } finally {
       requestAnimationFrame(() => {
@@ -179,7 +185,7 @@ export function ContactPage({ initialInterest, onOpenPrivacy }: ContactPageProps
             <div hidden inert>
               <input ref={honeypot} type="text" name="_honey" tabIndex={-1} autoComplete="off" />
             </div>
-            <div className="grid gap-5">
+            <fieldset disabled={status === 'sending'} className="grid min-w-0 gap-5">
               <div className="grid sm:grid-cols-2 gap-5">
                 <div>
                   <label htmlFor="name">Name</label>
@@ -241,7 +247,17 @@ export function ContactPage({ initialInterest, onOpenPrivacy }: ContactPageProps
                   <>Send inquiry <ArrowRight size={18} /></>
                 )}
               </button>
-            </div>
+            </fieldset>
+            {status === 'sending' && (
+              <div className="mt-3">
+                <p role="status" className="copy text-sm">Waiting for confirmation. This can take up to two minutes. Please keep this page open.</p>
+                <button type="button" onClick={copyDraft} disabled={copyState === 'copying'} className="text-link mt-3">
+                  <Copy size={16} />
+                  <span aria-live="polite">{copyState === 'copied' ? 'Draft copied' : copyState === 'copying' ? 'Copying…' : 'Copy draft'}</span>
+                </button>
+                {copyState === 'failed' && <p className="copy text-sm mt-2" role="alert">Clipboard access is unavailable.</p>}
+              </div>
+            )}
           </form>
           {draft && status === 'accepted' && (
             <section className="[overflow-wrap:anywhere]">
